@@ -20,6 +20,20 @@ def _svp(t):
     return 6.112 * math.exp(17.62 * t / (243.12 + t))
 
 
+def dewpoint(temp_c, humidity_pct):
+    """Taupunkt in C - invertierte Magnus-Formel (wie Enviro+ sensors.py)."""
+    rh = max(0.1, min(100.0, humidity_pct))   # log(0) vermeiden
+    e = (rh / 100.0) * _svp(temp_c)
+    ln_ratio = math.log(e / 6.112)
+    return (243.12 * ln_ratio) / (17.62 - ln_ratio)
+
+
+def vpd_kpa(temp_c, humidity_pct):
+    """Dampfdruckdefizit (VPD) in kPa - wie Enviro+ sensors.py."""
+    es = _svp(temp_c)
+    return (es - (humidity_pct / 100.0) * es) / 10.0   # hPa -> kPa
+
+
 def _connect():
     """Sensor anlegen und konfigurieren. Schlaegt das fehl (Sensor fehlt,
     Wackelkontakt), bleibt bme None und update_sensor() versucht es erneut -
@@ -259,4 +273,4 @@ def pressure_swing():
 
     return "neutral"
 
-# EOF 2026-11-19
+# EOF 2026-12-15

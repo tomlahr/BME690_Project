@@ -139,7 +139,7 @@ NTP_RETRY_MS = 60 * 1000                    # nach Fehlschlag in 1 min erneut
 # Alle unabhaengig schaltbar. WLAN und NTP (Zeitplan, Uhrzeit im
 # Bildschirmschoner) laufen auch, wenn Web und MQTT aus sind.
 # False = kein Dashboard, kein /data; web.py wird dann gar nicht geladen.
-WEB_ENABLED = True     # Web-Dashboard auf Port 80 (/ und /data)
+WEB_ENABLED = False     # Web-Dashboard auf Port 80 (/ und /data)
 LOG_ENABLED = True     # Stundenlog log.csv im Flash (hourlog.py)
 # MQTT_ENABLED steht im MQTT-Block direkt darunter.
 

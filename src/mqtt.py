@@ -12,7 +12,13 @@
 # Zugangsdaten stehen in secrets.py (MQTT_USER, MQTT_PASSWORD).
 # Der Timeout gilt auch fuers Senden: umqtt.simple setzt ihn beim connect()
 # und laesst ihn stehen - ein haengender Broker blockiert publish() also
-# hoechstens MQTT_TIMEOUT_S lang.
+# hoechstens MQTT_TIMEOUT_S lang (einmal; danach greift der Backoff).
+# 2026-12-15: Entitaeten an Enviro+ angeglichen (Taupunkt, VPD,
+# Pico-Temperatur), damit beide Geraete im HA-Dashboard 1:1 vergleichbar sind.
+# Statt Helligkeit (kein Lichtsensor) gibt es den Wettertrend als Text:
+# Klasse aus sensors.weather_trend() plus Druckaenderung ueber 3 h.
+# Groesster Speicherblock: Probe-Allokation ist teuer (mehrere GCs), deshalb
+# nur alle _BLOCK_MS neu gemessen; dazwischen wird der letzte Wert gesendet.
 
 import gc
 import json
@@ -45,11 +51,18 @@ _ENTITIES = (
     ("gas", "Gaswiderstand", "kΩ", None, "measurement", 0, "mdi:molecule", False),
     ("iaq", "Luftqualität relativ", "%", None, "measurement", 0, "mdi:air-filter", False),
     ("iaq_label", "Luftqualität", None, None, None, None, "mdi:air-filter", False),
+    ("dew", "Taupunkt", "°C", "temperature", "measurement", 1, "mdi:water-thermometer", False),
+    ("vpd", "Dampfdruckdefizit", "kPa", "pressure", "measurement", 2, "mdi:water-percent", False),
+    ("trend", "Wettertrend", None, None, None, None, "mdi:weather-partly-cloudy", False),
     ("rssi", "WLAN-Signal", "dBm", "signal_strength", "measurement", 0, None, True),
     ("uptime", "Laufzeit", "s", "duration", None, 0, None, True),
     ("selftest", "Selbsttest", None, None, None, None, "mdi:heart-pulse", True),
     ("mem", "Freier Speicher", "B", None, "measurement", 0, "mdi:memory", True),
+    ("block", "Größter Speicherblock", "B", None, "measurement", 0, "mdi:memory", True),
+    ("cpu_temp", "Pico-Temperatur", "°C", "temperature", "measurement", 1, None, True),
 )
+
+_BLOCK_MS = 600_000   # Speicherblock hoechstens alle 10 min messen
 
 _DISCOVERY = 1
 _RUN = 2
@@ -64,6 +77,8 @@ _idx = 0
 _t_retry = None
 _t_pub = 0
 _backoff = config.MQTT_RETRY_MS
+_block = None    # zuletzt gemessener groesster Heap-Block (B)
+_t_block = None  # Zeitpunkt dieser Messung, None = noch nie
 _n_ok = 0        # gesendete Zustaende       } fuer hourlog.py,
 _n_err = 0       # Verbindungs-/Sendefehler  } stuendlich zurueckgesetzt
 
@@ -71,6 +86,12 @@ _n_err = 0       # Verbindungs-/Sendefehler  } stuendlich zurueckgesetzt
 def _enabled():
     return (config.MQTT_ENABLED and MQTTClient is not None
             and _USER is not None and _PASS is not None)
+
+
+# Einmal beim Import: sagen, warum MQTT trotz MQTT_ENABLED stumm bleibt
+# (wie Enviro+) - sonst faellt das nur in Home Assistant auf.
+if config.MQTT_ENABLED and not _enabled():
+    print("MQTT: aus - umqtt.simple fehlt oder MQTT_USER/MQTT_PASSWORD fehlen in secrets.py")
 
 
 def _drop():
@@ -160,6 +181,31 @@ def _r(value, digits):
     return None if value is None else round(value, digits)
 
 
+def _trend_text():
+    """z. B. 'freundlich · +1,8 hPa/3 h' - dieselbe Regression wie Web und
+    LCD. Die ersten 3 h nach dem Start fehlen Daten: 'wird berechnet'."""
+    change = history.linreg_change(state.history_pres,
+                                   config.PRESSURE_TREND_WINDOW_MIN)
+    if change is None:
+        return "wird berechnet"
+    text = sensors.weather_trend()[1].split(": ")[-1]   # "Wettertrend: x" -> "x"
+    hours = config.PRESSURE_TREND_WINDOW_MIN // 60
+    delta = ("%+.1f" % change).replace(".", ",")   # Dezimalkomma fuer HA
+    return "%s · %s hPa/%d h" % (text, delta, hours)
+
+
+def _heap_block(now):
+    """Groesster freier Heap-Block, hoechstens alle _BLOCK_MS neu gemessen."""
+    global _block, _t_block
+    if _t_block is None or time.ticks_diff(now, _t_block) >= _BLOCK_MS:
+        # Import erst hier: hourlog importiert mqtt - oben gaebe das einen
+        # Ring-Import. Zur Laufzeit ist hourlog laengst geladen.
+        import hourlog
+        _block = hourlog.largest_free_block()
+        _t_block = time.ticks_ms()
+    return _block
+
+
 def _state_payload():
     iaq = label = None
     if state.last_gas is not None:
@@ -168,6 +214,10 @@ def _state_payload():
         rssi = state.wlan.status("rssi")
     except Exception:
         rssi = None
+    t, h = state.last_temp, state.last_hum
+    # poll() sendet erst nach der ersten Messung - t und h sind dann gesetzt
+    dew = sensors.dewpoint(t, h) if h is not None else None
+    vpd = sensors.vpd_kpa(t, h) if h is not None else None
     return {
         "temp": _r(state.last_temp, 1),
         "hum": _r(state.last_hum, 1),
@@ -176,10 +226,15 @@ def _state_payload():
         "gas": _r(state.last_gas, 1) if state.last_gas_reliable else None,
         "iaq": _r(iaq, 0),
         "iaq_label": sensors.de(label) if label else None,
+        "dew": _r(dew, 1),
+        "vpd": _r(vpd, 2),
+        "trend": _trend_text(),
         "rssi": rssi,
         "uptime": history.uptime_s(),
         "selftest": sensors.de(sensors.selftest_text()[0]),
         "mem": gc.mem_free(),
+        "block": _heap_block(time.ticks_ms()),
+        "cpu_temp": _r(sensors.internal_temp(), 1),
     }
 
 
@@ -245,4 +300,4 @@ def goodbye():
         except Exception:
             pass
 
-# EOF 2026-11-19
+# EOF 2026-12-15

@@ -81,9 +81,10 @@ def _reset_cause():
     return "unbekannt (%s)" % cause
 
 
-def _largest_free_block(step=1024):
+def largest_free_block(step=1024):
     """Binaersuche per Probe-Allokation (wie Enviro+ system.py). Kostet
-    einige Garbage Collections - laeuft nur einmal pro Stunde."""
+    einige Garbage Collections - laeuft nur selten: stuendlich fuers Log,
+    alle 10 min fuer MQTT (mqtt.py)."""
     gc.collect()
     lo, hi = 0, gc.mem_free()
     while hi - lo > step:
@@ -225,7 +226,7 @@ def _write():
         _label, str(_n), str(_err),
         _avg(0, "%.1f"), _avg(1, "%.0f"), _avg(2, "%.1f"),
         _avg(3, "%.0f"), _avg(4, "%.0f"),
-        _kb(_ram), _kb(_largest_free_block()),
+        _kb(_ram), _kb(largest_free_block()),
         str(_loop_max), str(_slow),
         str(wlan_err), str(mqtt_ok), str(mqtt_err),
         "1" if wifi.connected() else "0")) + "\n"
@@ -233,4 +234,4 @@ def _write():
     _line(row)
     _t_loop = time.ticks_ms()    # Blocksuche und Schreiben nicht als Ruckler zaehlen
 
-# EOF 2026-11-19
+# EOF 2026-12-15
