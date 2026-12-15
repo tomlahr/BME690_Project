@@ -160,7 +160,7 @@ def _discovery_payload(ent):
             "model": config.MQTT_DEVICE_MODEL,
         },
     }
-    if state.ip:
+    if state.ip and config.WEB_ENABLED:   # ohne Webserver kein toter Link in HA
         p["device"]["configuration_url"] = "http://" + state.ip
     if unit:
         p["unit_of_measurement"] = unit

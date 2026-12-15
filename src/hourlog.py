@@ -22,7 +22,8 @@
 #   temp, hum, hpa     Mittelwerte (kalibriert)
 #   gas                Mittelwert Gaswiderstand (kOhm, nur gueltige Werte)
 #   iaq                Mittelwert relative Luftqualitaet (%)
-#   ram_min            kleinster freier RAM (kB)
+#   ram_min            kleinster freier RAM nach GC (kB), minuetlich gemessen
+#                      (bis 15.12.2026: jede Runde vor der GC - Werte ~0 normal)
 #   block              groesster freier Heap-Block beim Schreiben (kB)
 #   loop_max, ruckler  laengster Schleifendurchlauf (ms), Anzahl > 250 ms
 #   wlan_err           fehlgeschlagene Verbindungsversuche + Verbindungsabbrueche
@@ -143,9 +144,9 @@ def init():
 
 
 # ── Datensammlung (billig, laeuft staendig) ───────────────────
-def note_loop(free):
-    """Jede Schleifenrunde: Rundenzeit und freier RAM."""
-    global _t_loop, _loop_max, _slow, _ram
+def note_loop():
+    """Jede Schleifenrunde: Rundenzeit."""
+    global _t_loop, _loop_max, _slow
     if not _on:
         return
     now = time.ticks_ms()
@@ -155,7 +156,12 @@ def note_loop(free):
         _loop_max = lap
     if lap > _SLOW_MS:
         _slow += 1
-    if _ram is None or free < _ram:
+
+
+def note_mem(free):
+    """Einmal pro Minute aus main.py: freier RAM direkt nach gc.collect()."""
+    global _ram
+    if _on and (_ram is None or free < _ram):
         _ram = free
 
 

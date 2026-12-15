@@ -49,6 +49,9 @@ KEY_A = Key(15)
 KEY_B = Key(17)
 
 
+_MODE_WLAN = config.MODE_NAMES.index("WLAN")   # Seite nach CTRL
+
+
 def _backlight():
     display.lcd.backlight(config.BRIGHTNESS_LEVELS[state.brightness_idx])
 
@@ -98,7 +101,17 @@ while True:
 
     if k_next or k_prev or k_up or k_down or k_ctrl:
         state.last_activity = now
-        if state.screensaver_active:          # erster Tastendruck weckt nur
+        if k_ctrl:
+            # WLAN-Taste wirkt immer sofort, auch aus dem Bildschirmschoner
+            # (wie Taste B beim Enviro+), und zeigt danach die WLAN-Seite.
+            mqtt.goodbye()      # "offline" melden, falls das WLAN gleich ausgeht
+            wifi.toggle_wifi()
+            sched.manual()      # Eingriff bis zum naechsten Schaltpunkt
+            if state.screensaver_active:
+                state.screensaver_active = False
+                _backlight()
+            state.mode = _MODE_WLAN
+        elif state.screensaver_active:        # erster Tastendruck weckt nur
             state.screensaver_active = False
             _backlight()
         elif k_next:
@@ -112,10 +125,6 @@ while True:
         elif k_down:
             state.brightness_idx = max(state.brightness_idx - 1, 0)
             _backlight()
-        else:
-            mqtt.goodbye()      # "offline" melden, falls das WLAN gleich ausgeht
-            wifi.toggle_wifi()
-            sched.manual()      # Eingriff bis zum naechsten Schaltpunkt
         last_display = time.ticks_add(now, -config.DISPLAY_INTERVAL_MS)   # sofort zeichnen
 
     wifi.poll()          # Verbindungsaufbau / Wiederverbindung
@@ -132,10 +141,7 @@ while True:
 
     history.tick_uptime()
 
-    free = gc.mem_free()
-    if free < state.min_mem_free:
-        state.min_mem_free = free
-    hourlog.note_loop(free)
+    hourlog.note_loop()
     hourlog.tick()
 
     if time.ticks_diff(now, last_sensor) >= config.SENSOR_INTERVAL_MS:
@@ -146,6 +152,15 @@ while True:
     if time.ticks_diff(now, last_history) >= config.HISTORY_INTERVAL_MS:
         last_history = now
         history.record_history()
+        # Freien RAM einmal pro Minute NACH einer Bereinigung messen: Das ist
+        # der wirklich belegte Speicher. Vorher wurde jede Runde gemessen -
+        # kurz vor der automatischen GC sank der Wert regelmaessig auf ~0,
+        # ohne dass Speicher knapp war (Log ram_min 0,1 kB bei block 276 kB).
+        gc.collect()
+        free = gc.mem_free()
+        if free < state.min_mem_free:
+            state.min_mem_free = free
+        hourlog.note_mem(free)
 
     if time.ticks_diff(now, last_iaq_save) >= config.IAQ_SAVE_INTERVAL_MS:
         last_iaq_save = now
@@ -173,4 +188,4 @@ while True:
 
     time.sleep_ms(config.LOOP_SLEEP_MS)
 
-# EOF 2026-11-19
+# EOF 2026-12-15
