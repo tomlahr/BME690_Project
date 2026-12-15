@@ -2,7 +2,7 @@
 
 Indoor climate station built on a **Raspberry Pi Pico 2 W**, a **Bosch BME690** sensor and a **Waveshare Pico-LCD-0.96** display, written in MicroPython.
 
-It measures temperature, humidity, air pressure and gas resistance, shows the values on the small LCD and serves a live web dashboard on your home network.
+It measures temperature, humidity, air pressure and gas resistance, shows the values on the small LCD and reports them to Home Assistant via MQTT (auto-discovery). A web dashboard is still available as an option.
 
 *AI-assisted hobby project.*
 
@@ -24,7 +24,7 @@ It measures temperature, humidity, air pressure and gas resistance, shows the va
 
 - Five LCD pages: Climate, Gas / IAQ, Min / Max, Wi-Fi, System
 - Screensaver after 2 minutes of inactivity: time, temperature, humidity and air quality in large type, one value every 4 seconds, at the lowest brightness step
-- Web dashboard with live values (updated every 5 s) and 3-hour history charts (SVG)
+- Optional web dashboard with live values (updated every 5 s) and 3-hour history charts (SVG) (`WEB_ENABLED`, off by default since MQTT took over)
 - JSON endpoint at `/data` for use in other tools
 - Home Assistant integration via MQTT with auto-discovery (no YAML needed in Home Assistant)
 - Hourly log file `log.csv` on the Pico for troubleshooting (one line per hour: climate averages, sensor errors, free RAM, loop timing, Wi-Fi and MQTT errors), rotated to `log.csv.old` at 24 kB
@@ -89,7 +89,7 @@ Wi-Fi starts at boot (`WIFI_AUTOSTART = True` in `config.py`) and switches off b
 | A / joystick right | next page |
 | B / joystick left | previous page |
 | Joystick up / down | brightness |
-| CTRL (joystick push) | Wi-Fi on/off (with web server and MQTT); overrides the night schedule until the next switching time |
+| CTRL (joystick push) | Wi-Fi on/off (with web server and MQTT), also directly from the screensaver; then shows the Wi-Fi page. Overrides the night schedule until the next switching time |
 
 Status codes on the Wi-Fi page: `ONLINE`, `LINK?` (connecting), `OFFLINE`, or an error:
 `NOAP` network not found, `AUTH` wrong password, `FAIL` rejected, `NOIP` no IP via DHCP.
@@ -108,7 +108,7 @@ The station publishes its readings to an MQTT broker (e.g. the Mosquitto add-on 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `WEB_ENABLED` | `True` | web dashboard on port 80; `False` does not even load `web.py` (saves RAM) |
+| `WEB_ENABLED` | `False` | web dashboard on port 80; `False` does not even load `web.py` (saves RAM) |
 | `MQTT_ENABLED` | `True` | MQTT on/off |
 | `LOG_ENABLED` | `True` | hourly log `log.csv` on/off (see [Log file](#log-file)) |
 | `MQTT_HOST` / `MQTT_PORT` | `192.168.178.25` / `1883` | broker address |
@@ -128,7 +128,7 @@ All switches take effect at boot. Wi-Fi, NTP and the night schedule keep running
 
 **Entities**
 
-Temperature, humidity, air pressure, gas resistance, relative air quality (%), air quality as text, dew point and vapour pressure deficit (VPD). Diagnostic entities: Wi-Fi signal, uptime, self-test, free memory and Pico (RP2350) temperature. The entity set matches the Enviro+ station, so both can be compared side by side in Home Assistant (the BME690 has no light sensor). Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
+Temperature, humidity, air pressure, gas resistance, relative air quality (%), air quality as text, dew point, vapour pressure deficit (VPD) and weather trend as text (e.g. `freundlich · +1,8 hPa/3 h`; `wird berechnet` during the first 3 hours after boot). Diagnostic entities: Wi-Fi signal, uptime, self-test, free memory, largest free heap block (measured every 10 minutes, because the probe costs several garbage collections) and Pico (RP2350) temperature. The entity set matches the Enviro+ station, so both can be compared side by side in Home Assistant (the BME690 has no light sensor; the weather trend takes that place). Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
 
 **Behaviour**
 
@@ -145,7 +145,7 @@ The station writes one line per hour to `log.csv` on the Pico (separator `;`), p
 | `ab` | start of the hour, local time (`-` before the first NTP sync) |
 | `n` / `fehler` | measurements in that hour / measurements that failed the self-test |
 | `temp`, `hum`, `hpa`, `gas`, `iaq` | hourly averages (°C, %, hPa, kΩ, relative IAQ %) |
-| `ram_min` / `block` | lowest free RAM / largest free heap block at write time (kB) |
+| `ram_min` / `block` | lowest free RAM after garbage collection (measured once a minute) / largest free heap block at write time (kB). Before 2026-12-15, `ram_min` was sampled before collection, so values near 0 were normal |
 | `loop_max` / `ruckler` | longest main-loop pass (ms) / passes over 250 ms |
 | `wlan_err` | failed Wi-Fi connection attempts plus connection losses |
 | `mqtt_ok` / `mqtt_err` | states sent / MQTT connection or send errors |
