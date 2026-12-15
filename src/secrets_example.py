@@ -10,5 +10,5 @@ WIFI_PASSWORD = "YourPassword"
 # If missing, config.WIFI_COUNTRY_DEFAULT applies.
 WIFI_COUNTRY = "DE"
 
-MQTT_USER = "mqtt_devices"     # Home-Assistant-Benutzer fuer den Mosquitto-Broker
+MQTT_USER = "YourMqttDevice"     # Home-Assistant-Benutzer fuer den Mosquitto-Broker
 MQTT_PASSWORD = "YourMqttPassword"
