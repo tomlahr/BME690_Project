@@ -2,7 +2,7 @@
 
 Indoor climate station built on a **Raspberry Pi Pico 2 W**, a **Bosch BME690** sensor and a **Waveshare Pico-LCD-0.96** display, written in MicroPython.
 
-It measures temperature, humidity, air pressure and gas resistance, shows the values on the small LCD and serves a live web dashboard on your home network.
+It measures temperature, humidity, air pressure and gas resistance, shows the values on the small LCD and reports them to Home Assistant via MQTT (auto-discovery). A web dashboard is still available as an option.
 
 *AI-assisted hobby project.*
 
@@ -24,7 +24,7 @@ It measures temperature, humidity, air pressure and gas resistance, shows the va
 
 - Five LCD pages: Climate, Gas / IAQ, Min / Max, Wi-Fi, System
 - Screensaver after 2 minutes of inactivity: time, temperature, humidity and air quality in large type, one value every 4 seconds, at the lowest brightness step
-- Web dashboard with live values (updated every 5 s) and 3-hour history charts (SVG)
+- Optional web dashboard with live values (updated every 5 s) and 3-hour history charts (SVG) (`WEB_ENABLED`, off by default since MQTT took over)
 - JSON endpoint at `/data` for use in other tools
 - Home Assistant integration via MQTT with auto-discovery (no YAML needed in Home Assistant)
 - Hourly log file `log.csv` on the Pico for troubleshooting (one line per hour: climate averages, sensor errors, free RAM, loop timing, Wi-Fi and MQTT errors), rotated to `log.csv.old` at 24 kB
@@ -108,7 +108,7 @@ The station publishes its readings to an MQTT broker (e.g. the Mosquitto add-on 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `WEB_ENABLED` | `True` | web dashboard on port 80; `False` does not even load `web.py` (saves RAM) |
+| `WEB_ENABLED` | `False` | web dashboard on port 80; `False` does not even load `web.py` (saves RAM) |
 | `MQTT_ENABLED` | `True` | MQTT on/off |
 | `LOG_ENABLED` | `True` | hourly log `log.csv` on/off (see [Log file](#log-file)) |
 | `MQTT_HOST` / `MQTT_PORT` | `192.168.178.25` / `1883` | broker address |
@@ -128,7 +128,7 @@ All switches take effect at boot. Wi-Fi, NTP and the night schedule keep running
 
 **Entities**
 
-Temperature, humidity, air pressure, gas resistance, relative air quality (%) and air quality as text. Diagnostic entities: Wi-Fi signal, uptime, self-test and free memory. Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
+Temperature, humidity, air pressure, gas resistance, relative air quality (%), air quality as text, dew point, vapour pressure deficit (VPD) and weather trend as text (e.g. `freundlich · +1,8 hPa/3 h`; `wird berechnet` during the first 3 hours after boot). Diagnostic entities: Wi-Fi signal, uptime, self-test, free memory, largest free heap block (measured every 10 minutes, because the probe costs several garbage collections) and Pico (RP2350) temperature. The entity set matches the Enviro+ station, so both can be compared side by side in Home Assistant (the BME690 has no light sensor; the weather trend takes that place). Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
 
 **Behaviour**
 
@@ -177,7 +177,7 @@ Findings from comparison measurements:
 | [`main.py`](src/main.py) | Initialisation, button handling (edge detection), main loop |
 | [`config.py`](src/config.py) | Central settings: pins, intervals, calibration, IAQ, Wi-Fi |
 | [`state.py`](src/state.py) | Shared state across all modules |
-| [`sensors.py`](src/sensors.py) | Reads the BME690, applies calibration, self-test, status and trend texts, German umlaut translation for web and MQTT |
+| [`sensors.py`](src/sensors.py) | Reads the BME690, applies calibration, dew point and VPD, self-test, status and trend texts, German umlaut translation for web and MQTT |
 | [`iaq.py`](src/iaq.py) | Relative air quality from gas resistance (shared with the Enviro+ project) |
 | [`history.py`](src/history.py) | 3-hour history, deltas, linear regression, uptime |
 | [`display.py`](src/display.py) | LCD driver (ST7735S, 160×80) and screen pages |
