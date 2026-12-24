@@ -17,8 +17,9 @@
 # Pico-Temperatur), damit beide Geraete im HA-Dashboard 1:1 vergleichbar sind.
 # Statt Helligkeit (kein Lichtsensor) gibt es den Wettertrend als Text:
 # Klasse aus sensors.weather_trend() plus Druckaenderung ueber 3 h.
-# Groesster Speicherblock: Probe-Allokation ist teuer (mehrere GCs), deshalb
-# nur alle _BLOCK_MS neu gemessen; dazwischen wird der letzte Wert gesendet.
+# Groesster Speicherblock: Die Probe-Allokation ist teuer (~150 ms). mqtt.py
+# misst deshalb nicht selbst, sondern sendet den stuendlichen Wert aus
+# hourlog.py (state.heap_block) - bis zu 1 h alt.
 
 import gc
 import json
@@ -62,8 +63,6 @@ _ENTITIES = (
     ("cpu_temp", "Pico-Temperatur", "°C", "temperature", "measurement", 1, None, True),
 )
 
-_BLOCK_MS = 600_000   # Speicherblock hoechstens alle 10 min messen
-
 _DISCOVERY = 1
 _RUN = 2
 
@@ -77,8 +76,6 @@ _idx = 0
 _t_retry = None
 _t_pub = 0
 _backoff = config.MQTT_RETRY_MS
-_block = None    # zuletzt gemessener groesster Heap-Block (B)
-_t_block = None  # Zeitpunkt dieser Messung, None = noch nie
 _n_ok = 0        # gesendete Zustaende       } fuer hourlog.py,
 _n_err = 0       # Verbindungs-/Sendefehler  } stuendlich zurueckgesetzt
 
@@ -194,18 +191,6 @@ def _trend_text():
     return "%s · %s hPa/%d h" % (text, delta, hours)
 
 
-def _heap_block(now):
-    """Groesster freier Heap-Block, hoechstens alle _BLOCK_MS neu gemessen."""
-    global _block, _t_block
-    if _t_block is None or time.ticks_diff(now, _t_block) >= _BLOCK_MS:
-        # Import erst hier: hourlog importiert mqtt - oben gaebe das einen
-        # Ring-Import. Zur Laufzeit ist hourlog laengst geladen.
-        import hourlog
-        _block = hourlog.largest_free_block()
-        _t_block = time.ticks_ms()
-    return _block
-
-
 def _state_payload():
     iaq = label = None
     if state.last_gas is not None:
@@ -233,7 +218,7 @@ def _state_payload():
         "uptime": history.uptime_s(),
         "selftest": sensors.de(sensors.selftest_text()[0]),
         "mem": gc.mem_free(),
-        "block": _heap_block(time.ticks_ms()),
+        "block": state.heap_block,
         "cpu_temp": _r(sensors.internal_temp(), 1),
     }
 
@@ -300,4 +285,4 @@ def goodbye():
         except Exception:
             pass
 
-# EOF 2026-12-15
+# EOF 2026-12-24

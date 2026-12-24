@@ -32,8 +32,12 @@ class Key:
         """True genau einmal pro Druck (fallende Flanke, entprellt)."""
         now = time.ticks_ms()
         down = not self.pin.value()  # Pull-up: gedrueckt = 0
+        # Gesperrt nur, solange der letzte Wechsel 0..debounce_ms her ist.
+        # Negativ heisst "sehr lange her": ticks_diff() ist nur bis ~149 h
+        # eindeutig. (Bis 2026-12-24 reagierte eine Taste nach 6,2 Tagen
+        # ohne Druck 6,2 Tage lang nicht.)
         if down != self._down and \
-           time.ticks_diff(now, self._t) >= self.debounce_ms:
+           not 0 <= time.ticks_diff(now, self._t) < self.debounce_ms:
             self._down = down
             self._t = now
             return down
@@ -188,4 +192,4 @@ while True:
 
     time.sleep_ms(config.LOOP_SLEEP_MS)
 
-# EOF 2026-12-15
+# EOF 2026-12-24

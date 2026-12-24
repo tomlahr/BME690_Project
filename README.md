@@ -128,7 +128,7 @@ All switches take effect at boot. Wi-Fi, NTP and the night schedule keep running
 
 **Entities**
 
-Temperature, humidity, air pressure, gas resistance, relative air quality (%), air quality as text, dew point, vapour pressure deficit (VPD) and weather trend as text (e.g. `freundlich · +1,8 hPa/3 h`; `wird berechnet` during the first 3 hours after boot). Diagnostic entities: Wi-Fi signal, uptime, self-test, free memory, largest free heap block (measured every 10 minutes, because the probe costs several garbage collections) and Pico (RP2350) temperature. The entity set matches the Enviro+ station, so both can be compared side by side in Home Assistant (the BME690 has no light sensor; the weather trend takes that place). Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
+Temperature, humidity, air pressure, gas resistance, relative air quality (%), air quality as text, dew point, vapour pressure deficit (VPD) and weather trend as text (e.g. `freundlich · +1,8 hPa/3 h`; `wird berechnet` during the first 3 hours after boot). Diagnostic entities: Wi-Fi signal, uptime, self-test, free memory, largest free heap block (taken from the hourly log measurement, so up to one hour old, because the probe costs about 150 ms) and Pico (RP2350) temperature. The entity set matches the Enviro+ station, so both can be compared side by side in Home Assistant (the BME690 has no light sensor; the weather trend takes that place). Gas resistance and relative air quality report `null` (unknown) while the gas heater is not stable and during the 20-minute warm-up.
 
 **Behaviour**
 
